@@ -1,0 +1,89 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: #f4f5f7;
+  color: #0f172a;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+input[type="number"] {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Numbered path points on the map. */
+.waypoint-marker {
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background: #0891b2;
+  border: 2px solid #ffffff;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  cursor: grab;
+  user-select: none;
+}
+
+.waypoint-marker.is-cusp {
+  background: #c026d3;
+  border-radius: 6px;
+}
+
+/* A point that carries text: an amber dot at its corner. */
+.waypoint-marker.has-note::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background: #f59e0b;
+  border: 2px solid #ffffff;
+}
+
+/* View-only pages: the points are shown but cannot be dragged. */
+.waypoint-marker.is-fixed {
+  cursor: default;
+}
+
+.waypoint-marker.is-selected {
+  outline: 3px solid #facc15;
+}
+
+/* Corner and centre handles of the selected obstacle on the map. */
+.handle-marker {
+  width: 14px;
+  height: 14px;
+  background: #ffffff;
+  border: 2px solid #1d4ed8;
+  border-radius: 3px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  cursor: grab;
+}
+
+/* Invisible grab area over a hazard pin, which is drawn on the map canvas. */
+.hazard-marker {
+  width: 30px;
+  height: 30px;
+  cursor: pointer;
+}
+
+.maplibregl-ctrl-attrib {
+  font-size: 10px;
+}

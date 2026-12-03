@@ -1,0 +1,76 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model StoredFile {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  name      String
+  mime      String
+  size      Int
+  createdAt DateTime @default(now())
+}
+
+/// App-wide defaults and colours. One row, with id "app".
+model AppSetting {
+  id        String   @id
+  data      Json
+  updatedAt DateTime @updatedAt
+}
+
+model Vehicle {
+  id              String   @id @default(cuid())
+  name            String
+  config          Json
+  dimensionFileId String?
+  turningFileId   String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  scenes          Scene[]
+}
+
+model Project {
+  id        String   @id @default(cuid())
+  name      String
+  client    String?
+  notes     String?  @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  scenes    Scene[]
+}
+
+model Scene {
+  id        String   @id @default(cuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  vehicleId String?
+  vehicle   Vehicle? @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  name      String
+  data      Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  share     ShareLink?
+
+  @@index([projectId])
+}
+
+/// A view-only link to one scene, for clients. At most one per scene.
+model ShareLink {
+  id        String    @id @default(cuid())
+  /// The secret part of the link.
+  token     String    @unique
+  sceneId   String    @unique
+  scene     Scene     @relation(fields: [sceneId], references: [id], onDelete: Cascade)
+  /// What the viewer may see and do.
+  options   Json
+  /// Set when the link also asks for a PIN.
+  pinHash   String?
+  expiresAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
