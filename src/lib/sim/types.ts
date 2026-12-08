@@ -46,7 +46,14 @@ export const vehicleConfigSchema = z.object({
   kind: z.enum(["modular", "semi"]).default("modular"),
   /** Used when kind is "semi". */
   semi: semiSchema.default(defaultSemi),
-  tractor: z.object({ length: positive, width: positive }),
+  tractor: z.object({
+    length: positive,
+    width: positive,
+    /** Ground to the top of the cab. Only used to draw the side view. Null: a typical cab is drawn. */
+    height: z.number().finite().positive().max(10).nullable().default(null),
+  }),
+  /** Diameter of the trailer's wheels. Only used to draw the side view. Null: typical wheels are drawn. */
+  wheelDiameter: z.number().finite().positive().max(3).nullable().default(null),
   drawbarLength: z.number().finite().min(0),
   frontModule: z.object({ length: positive, width: positive, axles: z.number().int().min(1).max(40), wheelsAcross }),
   spacerLength: z.number().finite().min(0),
@@ -65,6 +72,17 @@ export const vehicleConfigSchema = z.object({
     weight: z.number().finite().min(0).max(10000).nullable().default(null),
   }),
   overallHeight: z.number().finite().min(0),
+  /** Sideways (lateral) stability, seen from behind. Vehicles saved before this existed get the defaults. */
+  stability: z
+    .object({
+      /** The sideways tilt the team allows, in degrees. */
+      safeAngleDeg: z.number().finite().min(0).max(45).default(7),
+      /** Ground to the centre of gravity. Null: the middle of the load is used. */
+      cgHeight: z.number().finite().positive().max(20).nullable().default(null),
+      /** Across the outer edges of the trailer's wheels. Null: the trailer's width is used. */
+      wheelWidth: z.number().finite().positive().max(20).nullable().default(null),
+    })
+    .prefault({}),
   steering: z.object({
     mode: z.enum(["steered", "passive"]),
     maxAngleDeg: z.number().finite().min(5).max(89),
@@ -82,7 +100,8 @@ export type VehicleConfig = z.infer<typeof vehicleConfigSchema>;
 export const defaultVehicleConfig: VehicleConfig = {
   kind: "modular",
   semi: defaultSemi,
-  tractor: { length: 7, width: 2.5 },
+  tractor: { length: 7, width: 2.5, height: null },
+  wheelDiameter: null,
   drawbarLength: 4.35,
   frontModule: { length: 12, width: 3, axles: 8, wheelsAcross: 2 },
   spacerLength: 12,
@@ -91,6 +110,7 @@ export const defaultVehicleConfig: VehicleConfig = {
   rearPivot: 30.95,
   load: { length: 41.25, width: 4.2, height: 4.05, frontOffset: 0, weight: null },
   overallHeight: 5.25,
+  stability: { safeAngleDeg: 7, cgHeight: null, wheelWidth: null },
   steering: { mode: "steered", maxAngleDeg: 55 },
   turning: { innerRadius: null, outerRadius: null },
 };

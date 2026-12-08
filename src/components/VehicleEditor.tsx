@@ -7,9 +7,10 @@ import { ChevronLeft, FileUp, Maximize2, Save, Trash2 } from "lucide-react";
 import { confirmDialog } from "@/components/confirm";
 import { AppShell, PageHeader } from "@/components/AppShell";
 import { Button, Card, inputClass, Notice, NumberField, TextField } from "@/components/ui";
-import { maxDimensions, TurningTest, VehicleFullView, VehiclePreview } from "@/components/VehicleViews";
+import { StabilityCheck } from "@/components/StabilityView";
+import { maxDimensions, sideViewNote, TurningTest, VehicleFullView, VehiclePreview, VehicleSideView } from "@/components/VehicleViews";
 import { api, errorMessage, uploadFile, type VehicleRow } from "@/lib/client";
-import { dimensionsFields, turningFields, type AiRead } from "@/lib/pdf/ai-schema";
+import { dimensionsFields, stabilityFields, turningFields, type AiRead } from "@/lib/pdf/ai-schema";
 import {
   FIELD_LABELS,
   fieldUnit,
@@ -54,7 +55,7 @@ function RearSketch({ steered }: { steered: boolean }) {
   );
 }
 
-type DrawingKind = "dimensions" | "turning";
+type DrawingKind = "dimensions" | "turning" | "stability";
 
 interface DrawingState {
   file: File | null;
@@ -113,7 +114,7 @@ export function VehicleEditor({ vehicleId }: { vehicleId?: string }) {
   const [name, setName] = useState("");
   const [config, setConfig] = useState<VehicleConfig>(defaultVehicleConfig);
   const [fileIds, setFileIds] = useState<{ dimensions: string | null; turning: string | null }>({ dimensions: null, turning: null });
-  const [drawings, setDrawings] = useState<Record<DrawingKind, DrawingState>>({ dimensions: emptyDrawing, turning: emptyDrawing });
+  const [drawings, setDrawings] = useState<Record<DrawingKind, DrawingState>>({ dimensions: emptyDrawing, turning: emptyDrawing, stability: emptyDrawing });
   const [filled, setFilled] = useState<Set<string>>(new Set());
   const [loaded, setLoaded] = useState(!vehicleId);
   const [error, setError] = useState<string | null>(null);
@@ -172,6 +173,8 @@ export function VehicleEditor({ vehicleId }: { vehicleId?: string }) {
             const fields = dimensionsFields(read.result);
             assigned = fields.assigned;
             patch = layoutPatch(fields.out, fields.kind);
+          } else if (read.kind === "stability") {
+            ({ assigned, patch } = stabilityFields(read.result));
           } else {
             const t = turningFields(read.result);
             assigned = t.assigned;
@@ -199,6 +202,10 @@ export function VehicleEditor({ vehicleId }: { vehicleId?: string }) {
         } catch (err) {
           aiProblem = errorMessage(err);
         }
+      }
+      if (kind === "stability") {
+        // The built-in text reader cannot tell which label is which on a stability drawing.
+        throw new Error(aiProblem ?? "a stability drawing can only be read by Claude, and no Anthropic API key is set. Enter the values by hand");
       }
       const read = await readDrawing(file, (status) => setDrawing(kind, { status }));
       // Kept in the browser console to help diagnose a drawing that reads badly.
@@ -248,6 +255,7 @@ export function VehicleEditor({ vehicleId }: { vehicleId?: string }) {
         await api(`/api/vehicles/${vehicleId}`, { method: "PUT", json: body });
         setFileIds(ids);
         setDrawings((prev) => ({
+          ...prev,
           dimensions: { ...prev.dimensions, file: null },
           turning: { ...prev.turning, file: null },
         }));
@@ -327,7 +335,7 @@ export function VehicleEditor({ vehicleId }: { vehicleId?: string }) {
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,460px)]">
           <div className="space-y-5">
             <Card title="Drawings">
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                 <DrawingImport
                   title="Vehicle dimensions drawing"
                   state={drawings.dimensions}
@@ -339,6 +347,12 @@ export function VehicleEditor({ vehicleId }: { vehicleId?: string }) {
                   state={drawings.turning}
                   existingFileId={fileIds.turning}
                   onFile={(f) => importDrawing("turning", f)}
+                />
+                <DrawingImport
+                  title="Stability drawing (rear view)"
+                  state={drawings.stability}
+                  existingFileId={null}
+                  onFile={(f) => importDrawing("stability", f)}
                 />
               </div>
               <p className="mt-3 text-xs text-slate-500">
@@ -422,6 +436,17 @@ export function VehicleEditor({ vehicleId }: { vehicleId?: string }) {
                     hint="Counted across the trailer. Two tyres mounted together count as one set."
                   />
                   <NumberField
+                    label="Wheel diameter"
+                    nullable
+                    step={0.05}
+                    min={0.2}
+                    max={3}
+                    value={config.wheelDiameter}
+                    highlight={hl("wheelDiameter")}
+                    onChange={(v) => (v === null || (v > 0 && v <= 3)) && update((c) => (c.wheelDiameter = v))}
+                    hint="Of the trailer's wheels. Optional: only for the side view."
+                  />
+                  <NumberField
                     label="Kingpin position"
                     value={config.semi.kingpin}
                     onChange={num((c, v) => (c.semi.kingpin = v))}
@@ -491,6 +516,17 @@ export function VehicleEditor({ vehicleId }: { vehicleId?: string }) {
                     hint="Counted across the trailer. Two tyres mounted together count as one set."
                   />
                 <NumberField
+                  label="Wheel diameter"
+                  nullable
+                  step={0.05}
+                  min={0.2}
+                  max={3}
+                  value={config.wheelDiameter}
+                  highlight={hl("wheelDiameter")}
+                  onChange={(v) => (v === null || (v > 0 && v <= 3)) && update((c) => (c.wheelDiameter = v))}
+                  hint="Of the trailer's wheels. Optional: only for the side view."
+                />
+                <NumberField
                   label="Front turning point"
                   value={config.frontPivot}
                   onChange={num((c, v) => (c.frontPivot = v))}
@@ -513,6 +549,16 @@ export function VehicleEditor({ vehicleId }: { vehicleId?: string }) {
               <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
                 <NumberField label="Length" value={config.tractor.length} highlight={hl("tractorLength")} onChange={num((c, v) => (c.tractor.length = v))} />
                 <NumberField label="Width" value={config.tractor.width} highlight={hl("tractorWidth")} onChange={num((c, v) => (c.tractor.width = v))} />
+                <NumberField
+                  label="Height"
+                  nullable
+                  min={0.5}
+                  max={10}
+                  value={config.tractor.height}
+                  highlight={hl("tractorHeight")}
+                  onChange={(v) => (v === null || (v > 0 && v <= 10)) && update((c) => (c.tractor.height = v))}
+                  hint="Ground to the top of the cab. Optional: only for the side view."
+                />
                 {semi ? (
                   <NumberField
                     label="Kingpin ahead of rear end"
@@ -529,6 +575,46 @@ export function VehicleEditor({ vehicleId }: { vehicleId?: string }) {
                   />
                 )}
               </div>
+            </Card>
+
+            <Card title="Stability (sideways tilt)">
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+                <NumberField
+                  label="Safe tilt angle"
+                  unit="°"
+                  step={0.5}
+                  min={0}
+                  max={45}
+                  value={config.stability.safeAngleDeg}
+                  highlight={hl("safeTiltAngleDeg")}
+                  onChange={(v) => v !== null && v >= 0 && v <= 45 && update((c) => (c.stability.safeAngleDeg = v))}
+                  hint="The sideways tilt your team allows."
+                />
+                <NumberField
+                  label="Centre of gravity height"
+                  nullable
+                  min={0.1}
+                  max={20}
+                  value={config.stability.cgHeight}
+                  highlight={hl("cgHeight")}
+                  onChange={(v) => (v === null || (v > 0 && v <= 20)) && update((c) => (c.stability.cgHeight = v))}
+                  hint="From the ground. Optional: left empty, the middle of the load is used."
+                />
+                <NumberField
+                  label="Width across the wheels"
+                  nullable
+                  min={0.1}
+                  max={20}
+                  value={config.stability.wheelWidth}
+                  highlight={hl("wheelWidth")}
+                  onChange={(v) => (v === null || (v > 0 && v <= 20)) && update((c) => (c.stability.wheelWidth = v))}
+                  hint="Outer edge to outer edge of the trailer's wheels. Optional: left empty, the trailer's width is used."
+                />
+              </div>
+              <p className="mt-3 text-xs text-slate-500">
+                The load width, load height and overall height from the Load section are used too. The result is in the Stability card beside
+                this form.
+              </p>
             </Card>
 
             <Card title="Rear wheels and steering">
@@ -611,20 +697,24 @@ export function VehicleEditor({ vehicleId }: { vehicleId?: string }) {
 
           <div className="space-y-5 lg:sticky lg:top-4 lg:self-start">
             <Card
-              title="Top view, to scale"
+              title="Top and side view, to scale"
               action={
                 <Button size="sm" onClick={() => setFullView(true)}>
                   <Maximize2 size={14} /> Full page
                 </Button>
               }
             >
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Top view</h3>
               <VehiclePreview config={config} />
-              <p className="mt-1 text-center text-xs text-slate-500">
+              <h3 className="mt-2 border-t border-slate-100 pt-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Side view</h3>
+              <VehicleSideView config={config} />
+              <p className="mt-1 text-xs text-slate-500">{sideViewNote(config)}</p>
+              <p className="mt-2 text-center text-xs text-slate-500">
                 Main dimensions only.{" "}
                 <button type="button" className="font-medium text-blue-700 underline" onClick={() => setFullView(true)}>
                   Open the full page view
                 </button>{" "}
-                to see the dimensions of every part.
+                to see both views with the dimensions of every part.
               </p>
               <dl className="mt-2 grid grid-cols-3 gap-2 text-center text-xs">
                 <Stat label="Maximum length" value={`${maxDimensions(config).length.toFixed(2)} m`} />
@@ -640,6 +730,9 @@ export function VehicleEditor({ vehicleId }: { vehicleId?: string }) {
                   <Notice tone="warn">{issue}</Notice>
                 </div>
               ))}
+            </Card>
+            <Card title="Stability: tilt before tipping">
+              <StabilityCheck config={config} />
             </Card>
             <Card title="Turning circle test">
               {/* Restart the test at a matching radius when the type or the diagram radii change. */}

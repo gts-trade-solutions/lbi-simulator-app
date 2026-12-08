@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { HttpError } from "@/lib/api";
-import { dimensionsReadSchema, turningReadSchema, type AiRead } from "./ai-schema";
+import { dimensionsReadSchema, stabilityReadSchema, turningReadSchema, type AiRead } from "./ai-schema";
 
 const MODEL = "claude-opus-5-5";
 
@@ -27,6 +27,8 @@ Lengths
 - overallHeight: ground to the top of the load as carried.
 - loadLength, loadWidth, loadHeight: the cargo itself.
 - tractorLength, tractorWidth: the prime mover.
+- tractorHeight: ground to the top of the prime mover's cab, only if a side view labels it.
+- wheelDiameter: diameter of the trailer's wheels (not the prime mover's), only if the drawing labels it.
 - trailerLength: front to rear of the semi-trailer (semi-trailers only).
 - trailerWidth: width of the trailer deck or axle modules.
 - frontModuleLength, spacerLength, rearModuleLength: the parts of a modular trailer, front to rear.
@@ -47,11 +49,24 @@ const TURNING = `This is a turning radius (swept path) diagram for a vehicle com
 
 Radii are usually labelled like "R24M" or "R18.8M". If the diagram labels more than two radii, use the largest and the smallest for these fields and describe the others in the notes.`;
 
+const STABILITY = `This is a sideways (lateral) stability drawing: the loaded trailer seen from behind or from the front, usually once on level ground and once tilted on a cross slope. Read it into these fields.
+
+- loadWidth, loadHeight: the cargo itself.
+- overallHeight: ground to the top of the load as carried.
+- safeTiltAngleDeg: the tilt angle the drawing labels on the tilted view, in degrees.
+- cgHeight: ground to the centre of gravity. The centre of gravity is usually marked by a symbol, or is the point the vertical weight arrow starts from.
+- wheelWidth: the distance across the outer edges of the outermost wheels of the trailer.
+
+Take a value from a label wherever there is one. cgHeight and wheelWidth may instead be measured from the drawing's proportions against a labelled length when they have no label: round such a value to the nearest 0.1 m and list the field in "estimated". Measure cgHeight this way only when the drawing clearly marks the centre of gravity. Leave every other unlabelled value null.`;
+
+const PROMPTS = { dimensions: DIMENSIONS, turning: TURNING, stability: STABILITY };
+const SCHEMAS = { dimensions: dimensionsReadSchema, turning: turningReadSchema, stability: stabilityReadSchema };
+
 /** Ask Claude to read one drawing. Throws an HttpError the browser can show when it cannot. */
-export async function readDrawingWithClaude(kind: "dimensions" | "turning", mediaType: "image/png" | "image/jpeg", data: string): Promise<AiRead> {
+export async function readDrawingWithClaude(kind: "dimensions" | "turning" | "stability", mediaType: "image/png" | "image/jpeg", data: string): Promise<AiRead> {
   if (!aiReaderAvailable()) throw new HttpError(503, "No Anthropic API key is set (ANTHROPIC_API_KEY in .env).");
   const client = new Anthropic({ maxRetries: 1, timeout: 120_000 });
-  const schema = kind === "dimensions" ? dimensionsReadSchema : turningReadSchema;
+  const schema = SCHEMAS[kind];
   try {
     const response = await client.beta.messages.parse({
       model: MODEL,
@@ -67,7 +82,7 @@ export async function readDrawingWithClaude(kind: "dimensions" | "turning", medi
           role: "user",
           content: [
             { type: "image", source: { type: "base64", media_type: mediaType, data } },
-            { type: "text", text: kind === "dimensions" ? DIMENSIONS : TURNING },
+            { type: "text", text: PROMPTS[kind] },
           ],
         },
       ],

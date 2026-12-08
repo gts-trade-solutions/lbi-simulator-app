@@ -181,6 +181,8 @@ export function layoutPatch(out: Record<string, number | undefined>, kind?: "mod
   return (c: VehicleConfig): VehicleConfig => {
     const next: VehicleConfig = structuredClone(c);
     if (out.tractorWidth) next.tractor.width = out.tractorWidth;
+    if (out.tractorHeight && out.tractorHeight <= 10) next.tractor.height = out.tractorHeight;
+    if (out.wheelDiameter && out.wheelDiameter <= 3) next.wheelDiameter = out.wheelDiameter;
     if (out.trailerWidth) next.frontModule.width = next.rearModule.width = out.trailerWidth;
     if (out.loadLength) next.load.length = out.loadLength;
     if (out.loadWidth) next.load.width = out.loadWidth;
@@ -279,6 +281,8 @@ export const FIELD_LABELS: Record<string, string> = {
   outerRadius: "Outer radius",
   innerRadius: "Inner radius",
   tractorWidth: "Prime mover width",
+  tractorHeight: "Prime mover height",
+  wheelDiameter: "Trailer wheel diameter",
   trailerLength: "Trailer length",
   trailerWidth: "Trailer width",
   drawbarLength: "Drawbar length",
@@ -286,6 +290,9 @@ export const FIELD_LABELS: Record<string, string> = {
   rearAxleLines: "Rows of rear wheels",
   wheelSetsAcross: "Wheel sets in each row",
   maxSteeringAngleDeg: "Maximum steering angle",
+  safeTiltAngleDeg: "Safe tilt angle",
+  cgHeight: "Centre of gravity height",
+  wheelWidth: "Width across the wheels",
 };
 
 /** Unit shown after a value of this field. */

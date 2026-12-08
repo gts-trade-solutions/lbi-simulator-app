@@ -3,7 +3,7 @@ import { parseBody, route } from "@/lib/api";
 import { aiReaderAvailable, readDrawingWithClaude } from "@/lib/pdf/ai-read";
 
 const bodySchema = z.object({
-  kind: z.enum(["dimensions", "turning"]),
+  kind: z.enum(["dimensions", "turning", "stability"]),
   mediaType: z.enum(["image/png", "image/jpeg"]),
   /** Base64 image of the drawing, rendered in the browser. */
   data: z.string().min(100).max(7_000_000),

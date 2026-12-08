@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { VehicleConfig } from "@/lib/sim/types";
 import type { Assignment } from "./interpret";
 
 /**
@@ -18,6 +19,8 @@ export const dimensionsReadSchema = z.object({
   loadHeight: metres,
   tractorLength: metres,
   tractorWidth: metres,
+  tractorHeight: metres,
+  wheelDiameter: metres,
   trailerLength: metres,
   trailerWidth: metres,
   frontModuleLength: metres,
@@ -40,12 +43,28 @@ export const turningReadSchema = z.object({
   notes: z.string(),
 });
 
+/** Fields of a stability drawing that may be measured from its proportions. */
+export const STABILITY_ESTIMABLE = ["cgHeight", "wheelWidth"] as const;
+
+export const stabilityReadSchema = z.object({
+  loadWidth: metres,
+  loadHeight: metres,
+  overallHeight: metres,
+  safeTiltAngleDeg: z.number().nullable(),
+  cgHeight: metres,
+  wheelWidth: metres,
+  estimated: z.array(z.enum(STABILITY_ESTIMABLE)),
+  notes: z.string(),
+});
+
+export type StabilityRead = z.infer<typeof stabilityReadSchema>;
 export type DimensionsRead = z.infer<typeof dimensionsReadSchema>;
 export type TurningRead = z.infer<typeof turningReadSchema>;
 
 export type AiRead =
   | { kind: "dimensions"; result: DimensionsRead; model: string }
-  | { kind: "turning"; result: TurningRead; model: string };
+  | { kind: "turning"; result: TurningRead; model: string }
+  | { kind: "stability"; result: StabilityRead; model: string };
 
 const LENGTH_FIELDS = [
   "overallLength",
@@ -55,6 +74,8 @@ const LENGTH_FIELDS = [
   "loadHeight",
   "tractorLength",
   "tractorWidth",
+  "tractorHeight",
+  "wheelDiameter",
   "trailerLength",
   "trailerWidth",
   "frontModuleLength",
@@ -95,6 +116,36 @@ export function dimensionsFields(r: DimensionsRead): { out: Record<string, numbe
     assigned.push({ field: "wheelSetsAcross", value: out.wheelSetsAcross });
   }
   return { out, assigned, kind: r.vehicleType === "unknown" ? undefined : r.vehicleType };
+}
+
+/** Turn Claude's reading of a stability drawing into a change to the vehicle, plus the list shown to the user. */
+export function stabilityFields(r: StabilityRead): { assigned: Assignment[]; patch: (c: VehicleConfig) => VehicleConfig } {
+  const estimated = new Set<string>(r.estimated);
+  const assigned: Assignment[] = [];
+  const take = (field: string, v: number | null, min: number, max: number) => {
+    if (!usable(v, min, max)) return null;
+    assigned.push({ field, value: v, estimated: estimated.has(field) });
+    return v;
+  };
+  const loadWidth = take("loadWidth", r.loadWidth, 0.3, 50);
+  const loadHeight = take("loadHeight", r.loadHeight, 0.3, 20);
+  const overallHeight = take("overallHeight", r.overallHeight, 0.3, 20);
+  const angle = take("safeTiltAngleDeg", r.safeTiltAngleDeg, 0, 45);
+  const cgHeight = take("cgHeight", r.cgHeight, 0.3, 20);
+  const wheelWidth = take("wheelWidth", r.wheelWidth, 0.3, 20);
+  return {
+    assigned,
+    patch: (c) => {
+      const next = structuredClone(c);
+      if (loadWidth !== null) next.load.width = loadWidth;
+      if (loadHeight !== null) next.load.height = loadHeight;
+      if (overallHeight !== null) next.overallHeight = overallHeight;
+      if (angle !== null) next.stability.safeAngleDeg = angle;
+      if (cgHeight !== null) next.stability.cgHeight = cgHeight;
+      if (wheelWidth !== null) next.stability.wheelWidth = wheelWidth;
+      return next;
+    },
+  };
 }
 
 export function turningFields(r: TurningRead): {

@@ -100,10 +100,12 @@ pm2 startup      # run the command it prints, so the app starts after a reboot
 
 The app now listens on `127.0.0.1:3000`.
 
-**If port 3000 is already used by another app on the server** (check with `pm2 list` and `sudo ss -ltnp | grep 3000`), start it on a free port and use the same number in the nginx file below:
+**If port 3000 is already used by another app on the server** (check with `pm2 list` and `sudo ss -ltnp | grep 3000`), put a free port in `.env` as `PORT=3110` (or start with `PORT=3110 pm2 start ecosystem.config.js`) and use the same number in the nginx file below. After changing the port, the process must be created again, because pm2 keeps the old settings on a plain restart:
 
 ```bash
-PORT=3010 pm2 start ecosystem.config.js
+pm2 delete lbi-vehicle-sim
+pm2 start ecosystem.config.js
+pm2 save
 ```
 
 `npm run db:migrate` creates all the tables: the original ones, the settings table and the share link table.

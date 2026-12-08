@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { defaultVehicleConfig, overallLength } from "@/lib/sim/types";
-import { dimensionsFields, turningFields, type DimensionsRead } from "./ai-schema";
+import { stability } from "@/lib/sim/stability";
+import { dimensionsFields, stabilityFields, turningFields, type DimensionsRead } from "./ai-schema";
 import { layoutPatch } from "./interpret";
 
 const blank: DimensionsRead = {
@@ -12,6 +13,8 @@ const blank: DimensionsRead = {
   loadHeight: null,
   tractorLength: null,
   tractorWidth: null,
+  tractorHeight: null,
+  wheelDiameter: null,
   trailerLength: null,
   trailerWidth: null,
   frontModuleLength: null,
@@ -96,6 +99,32 @@ describe("values read by Claude", () => {
     const { config, assigned } = apply({ ...blank, vehicleType: "modular", loadWidth: -4, loadLength: 9000, rearAxleLines: 400 });
     expect(config.load).toEqual(defaultVehicleConfig.load);
     expect(assigned).toEqual([]);
+  });
+
+  it("fills in a stability drawing", () => {
+    // The sample drawing: three labelled sizes and the angle; the wheel width measured from its proportions.
+    const f = stabilityFields({
+      loadWidth: 4.2,
+      loadHeight: 4.4,
+      overallHeight: 5.6,
+      safeTiltAngleDeg: 7,
+      cgHeight: null,
+      wheelWidth: 2.4,
+      estimated: ["wheelWidth"],
+      notes: "",
+    });
+    const config = f.patch(defaultVehicleConfig);
+    expect(config.load.height).toBe(4.4);
+    expect(config.stability).toEqual({ safeAngleDeg: 7, cgHeight: null, wheelWidth: 2.4 });
+    expect(f.assigned.find((a) => a.field === "wheelWidth")?.estimated).toBe(true);
+    expect(f.assigned.some((a) => a.field === "cgHeight")).toBe(false);
+    expect(stability(config).tipAngle).toBeCloseTo(19.44, 1);
+  });
+
+  it("drops a stability angle outside a believable range", () => {
+    const f = stabilityFields({ loadWidth: null, loadHeight: null, overallHeight: null, safeTiltAngleDeg: 70, cgHeight: -1, wheelWidth: null, estimated: [], notes: "" });
+    expect(f.assigned).toEqual([]);
+    expect(f.patch(defaultVehicleConfig)).toEqual(defaultVehicleConfig);
   });
 
   it("orders turning radii and checks the angle", () => {

@@ -1,6 +1,25 @@
 // pm2 process definition. Start with: pm2 start ecosystem.config.js
-// The app listens on port 3000 unless PORT is set when pm2 starts it: PORT=3010 pm2 start ecosystem.config.js
-const port = process.env.PORT || 3000;
+//
+// The port is taken, in this order, from: PORT given on the command line
+// (PORT=3110 pm2 start ecosystem.config.js), a PORT line in .env, or 3000.
+// It has to be worked out here: Next.js chooses its port before it reads .env.
+const fs = require("fs");
+const path = require("path");
+
+function portFromEnvFile() {
+  try {
+    const line = fs
+      .readFileSync(path.join(__dirname, ".env"), "utf8")
+      .split(/\r?\n/)
+      .find((l) => /^\s*PORT\s*=/.test(l));
+    const value = line ? line.split("=")[1].trim().replace(/^["']|["']$/g, "") : "";
+    return /^\d+$/.test(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+const port = process.env.PORT || portFromEnvFile() || 3000;
 
 module.exports = {
   apps: [

@@ -479,3 +479,47 @@ While testing, the development server was found serving an older copy of the sha
 **Full-page photo viewer (added 2026-12-03).** Clicking a photo thumbnail of an obstacle or hazard pin, in the editor or on the client's view-only page, now opens it over the whole page instead of in a new browser tab. The viewer shows what the photos belong to and "Photo 1 of 2", fits the photo to the page, and has previous and next arrows (also the left and right arrow keys), a strip of thumbnails, a button to switch between fit and full size (clicking the photo does the same), a button to open the file in a new tab, and Close (also Esc, or a click beside the photo). Checked in the browser in the editor and on a client link with two photos: opening, the arrow key, full size and Esc all worked, and the obstacle stayed selected afterwards. The two test photos were removed from storage.
 
 **Photo viewer zoom reworked (2026-12-03).** The first version only switched between "fitted" and the photo's own pixel size, which did nothing for a photo no larger than the screen and left a zoomed photo in the top left corner. Zoom is now relative to the fitted photo, from 100% to 800%: click a spot on the photo to zoom in there (click again to fit), scroll the mouse wheel to zoom towards the pointer, drag to move a zoomed photo (it cannot be dragged off the page), and use the zoom out, zoom in and fit buttons with the percentage between them, or the +, - and 0 keys. The keys (also Esc and the arrows) now work wherever the focus is; before, they stopped after a click on the photo. Checked in the browser in the editor and on a client link.
+
+## 21. Update 2026-12-08: side view of the vehicle
+
+Requested by the user: see the side view dimensions of the vehicle the way the top view is seen. The plan was agreed before building.
+
+| Item | Detail |
+|---|---|
+| Where | The vehicle form's drawing card is now "Top and side view, to scale": the top view, and under it a side view, both facing left. |
+| Small side view | Load length, maximum length, deck height, load height and maximum height. |
+| Full page | One drawing with the top view above the side view, at the same scale and with their noses in line, so a length reads straight down from one to the other. The side view carries every part length (as the top view does) and the three heights. |
+| Deck height | Not a field of its own: it is the overall height minus the load height, and is shown, not typed. |
+| New optional fields | **Prime mover height** (Prime mover section) and **Wheel diameter** of the trailer's wheels (trailer section). Both are only used to draw the side view. When entered, the prime mover's height gets its own dimension line. Claude reads both from a drawing when a side view labels them. |
+
+What is to scale and what is not: the lengths, deck height and load height are the vehicle's own. The prime mover's shape (cab, frame, three axles) and its wheels are a standard outline. The cab height is 3 m and the trailer wheels 0.8 m (modular) or 1 m (semi-trailer) unless entered. A line under the drawing says which of these were not entered. If the load height is not smaller than the overall height, no deck height can be worked out; a 1.2 m deck is drawn and the line says so. A wheel is never drawn taller than the deck. A semi-trailer is drawn with a flat deck; a gooseneck is not modelled.
+
+The side view is on the vehicle page only; it is not on the location editor or the client's view-only page. No database change: the two fields are stored inside the vehicle's data, and vehicles saved earlier open with them empty.
+
+Code: `src/components/VehicleViews.tsx` (the top and side views now share their layout and dimension-line code), `src/lib/sim/types.ts`, the drawing reader in `src/lib/pdf/`.
+
+Checked in the browser on the three saved vehicles, without saving: both views drew on the form and on the full page for a modular trailer and a semi-trailer; typing a prime mover height of 3.6 m and a wheel diameter added the height's dimension line and removed the "not entered" wording. 33 automated tests pass.
+
+Not yet tested: the two new values being read from a drawing by Claude.
+
+## 22. Update 2026-12-08: sideways stability (tipping angle)
+
+Requested by the user, with a sample stability drawing (rear view of the load on the trailer, level and tilted 7°). Agreed before building: show the safe angle the team gives and the largest angle before the vehicle tips, as an animation on the vehicle page; assume the middle of the load when no centre of gravity is entered; keep the wheel width optional and fill it in automatically where possible; read the values from the drawing.
+
+| Item | Detail |
+|---|---|
+| Calculation | Tipping angle = atan(half the width across the wheels / height of the centre of gravity). The vehicle tips when the weight, acting straight down from the centre of gravity, passes the outer edge of the downhill wheels. |
+| New fields | Card "Stability (sideways tilt)" on the vehicle form: **Safe tilt angle** (default 7°), **Centre of gravity height** (optional) and **Width across the wheels** (optional). |
+| When left empty | Centre of gravity: deck height plus half the load height (the middle of the load). Width across the wheels: the trailer's width. The result card says which of the two were not entered. |
+| Result card | "Stability: tilt before tipping", beside the form: a rear view on a cross slope with the safe angle and the tipping angle marked on a scale of angles. Play tilts it from level to the safe angle, pauses, and goes on to the tipping angle. A slider sets any tilt; a button returns to the safe angle. Green within the safe angle, amber past it, red once it tips. Figures: safe angle, tips over at, room to spare. A warning shows when the safe angle is not below the tipping angle. |
+| From a drawing | Third slot in the Drawings card, "Stability drawing (rear view)". Claude reads load width, load height, overall height and the tilt angle from labels, and may measure the centre of gravity height and the wheel width from the drawing's proportions (shown as "estimated"). It needs the Anthropic API key; the built-in text reader cannot read this kind of drawing. |
+
+Limits, stated on the card: the check treats the vehicle as rigid and standing still, with the centre of gravity on the centre line. Suspension and tyre give, wind and movement lower the real limit. The trailer's own weight is not included unless the centre of gravity height entered already allows for it.
+
+The stability drawing is read but not kept with the vehicle (the dimensions and turning drawings are). No database change: the values are stored inside the vehicle's data, and vehicles saved earlier open with a 7° safe angle and the two optional fields empty.
+
+Code: `src/lib/sim/stability.ts` (calculation, with tests), `src/components/StabilityView.tsx` (drawing and animation), `src/lib/sim/types.ts`, the drawing reader in `src/lib/pdf/` and `src/app/api/read-drawing/route.ts`.
+
+Checked in the browser on a saved vehicle, without saving: the card at rest, the slider, and Play (level, safe angle, tipping angle). The sample drawing was read by Claude: load 4.2 m wide and 4.4 m high, 5.6 m overall, 7°, with the centre of gravity (3.0 m) and wheel width (2.2 m) estimated, giving a tipping angle of 20.1°. 39 automated tests pass.
+
+Not yet tested: a semi-trailer in the browser, and a stability drawing supplied as a PDF.
